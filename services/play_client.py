@@ -33,6 +33,9 @@ PLAY_TIMEOUT_SECONDS = 10
 # 그 밖은 판단하지 못한 것. (2026-10-15 실구매에서 acknowledge 가 204 를 줘 503 이 났다.)
 SUCCESS_STATUSES = (200, 204)
 DECIDED_STATUSES = (*SUCCESS_STATUSES, 404, 410)
+# 구매 조회만 400 도 답으로 본다 — 앱이 보낸 토큰의 형식이 틀리면 Google 이 400 'Invalid Value' 를 준다(10-14 실측).
+# 다시 물어도 같은 답이라 503(구매 복원 안내)이 아니라 '구매 없음'이다.
+TOKEN_LOOKUP_DECIDED_STATUSES = (*DECIDED_STATUSES, 400)
 
 UNAVAILABLE_MESSAGE = "구독 정보를 지금 확인할 수 없어요. 잠시 후 다시 시도해주세요."
 
@@ -56,11 +59,12 @@ def mask_token(purchase_token: str | None) -> str:
 
 
 def get_subscription(purchase_token: str) -> dict | None:
-    """`purchases.subscriptionsv2.get` — SubscriptionPurchaseV2. 토큰이 없거나 너무 오래 만료됐으면(404·410) None."""
+    """`purchases.subscriptionsv2.get` — SubscriptionPurchaseV2. 토큰이 틀렸거나(400) 없거나 너무 오래 만료됐으면(404·410) None."""
     status_code, body = _call(
         "GET",
         f"/{quote(GOOGLE_PLAY_PACKAGE_NAME, safe='')}/purchases/subscriptionsv2/tokens/"
         f"{quote(purchase_token, safe='')}",
+        TOKEN_LOOKUP_DECIDED_STATUSES,
     )
 
     if status_code != 200:
@@ -101,8 +105,9 @@ def get_order(order_id: str) -> dict | None:
     return body
 
 
-def _call(method: str, path: str) -> tuple[int, dict]:
-    """200·204·404·410 은 (상태, 본문)으로 돌려준다. 그 밖(401·403 권한·429·5xx)과 네트워크 실패는 PlayUnavailableError."""
+def _call(method: str, path: str, decided: tuple[int, ...] = DECIDED_STATUSES) -> tuple[int, dict]:
+    """`decided`(기본 200·204·404·410)는 (상태, 본문)으로 돌려준다. 그 밖(401·403 권한·429·5xx)과 네트워크 실패는
+    PlayUnavailableError."""
     access_token = _access_token()
 
     try:
@@ -117,7 +122,7 @@ def _call(method: str, path: str) -> tuple[int, dict]:
         # 원인 체인을 끊는다 — 상위가 트레이스백을 찍을 때 URL(구매 토큰)·헤더(OAuth 토큰)가 실릴 여지를 남기지 않는다.
         raise PlayUnavailableError(UNAVAILABLE_MESSAGE) from None
 
-    if response.status_code in DECIDED_STATUSES:
+    if response.status_code in decided:
         return response.status_code, _json(response)
 
     # 403 은 대개 Play Console 권한(재무 데이터 보기·주문 및 구독 관리)이 서비스 계정에 없을 때다 (33-5).

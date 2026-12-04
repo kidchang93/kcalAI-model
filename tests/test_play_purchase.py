@@ -659,8 +659,9 @@ def test_get_subscription_calls_v2_with_bearer(monkeypatch, oauth):
     assert seen["headers"] == {"Authorization": f"Bearer {OAUTH_TOKEN}"}
 
 
-@pytest.mark.parametrize("status_code", [404, 410])
-def test_missing_or_long_expired_token_is_none(monkeypatch, oauth, caplog, status_code):
+@pytest.mark.parametrize("status_code", [400, 404, 410])
+def test_invalid_missing_or_long_expired_token_is_none(monkeypatch, oauth, caplog, status_code):
+    """400 은 형식이 틀린 토큰(Google 'Invalid Value')이다 — 다시 물어도 같아서 503 이 아니라 '구매 없음'."""
     monkeypatch.setattr(play_client.requests, "request", lambda *a, **k: _Response(status_code, {}))
 
     assert play_client.get_subscription(PURCHASE_TOKEN) is None
@@ -669,13 +670,21 @@ def test_missing_or_long_expired_token_is_none(monkeypatch, oauth, caplog, statu
     assert PURCHASE_TOKEN[:8] in caplog.text
 
 
-@pytest.mark.parametrize("status_code", [400, 401, 403, 429, 500, 503])
+@pytest.mark.parametrize("status_code", [401, 403, 429, 500, 503])
 def test_other_statuses_are_unavailable(monkeypatch, oauth, status_code):
     """401·403(서비스 계정 권한)·429·5xx 는 '구매 없음'이 아니라 '판단 못 함'이다 — 503."""
     monkeypatch.setattr(play_client.requests, "request", lambda *a, **k: _Response(status_code, {}))
 
     with pytest.raises(PlayUnavailableError):
         play_client.get_subscription(PURCHASE_TOKEN)
+
+
+def test_acknowledge_400_stays_unavailable(monkeypatch, oauth):
+    """400 을 '없음'으로 보는 것은 구매 조회뿐이다 — 조회가 통과한 토큰의 acknowledge 400 은 판단 못 함(503)."""
+    monkeypatch.setattr(play_client.requests, "request", lambda *a, **k: _Response(400, {}))
+
+    with pytest.raises(PlayUnavailableError):
+        play_client.acknowledge(MONTHLY, PURCHASE_TOKEN)
 
 
 @pytest.mark.parametrize("status_code", [200, 204])

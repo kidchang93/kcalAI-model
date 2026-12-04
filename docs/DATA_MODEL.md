@@ -2559,7 +2559,7 @@ Interval = { start_date, end_date, total_days, recorded_days, kcal_daily_avg: nu
 
 - **상태 매핑**(`subscriptionState`): `ACTIVE` → active(단 `autoRenewingPlan.autoRenewEnabled=false` 면 canceled — 기간까지는 플러스) · `IN_GRACE_PERIOD` → past_due(이용권 유지) · `ON_HOLD`·`PAUSED` → past_due · `CANCELED`·`EXPIRED` → canceled · `PENDING`·`PENDING_PURCHASE_CANCELED` → 부여하지 않음(400). `current_period_end` = lineItems 의 가장 늦은 `expiryTime`(만료·환불이면 지난 시각 → 읽을 때 무료). **만료 시각을 모르면 지금 끝난 것으로 둔다**(32-9 와 같다).
 - 같은 회원이 월간↔연간을 바꾸거나 다시 구독하면 Google 은 **새 토큰**(`linkedPurchaseToken` = 옛 토큰)을 준다. 새 토큰의 verify 가 오면 옛 토큰 행을 같은 회원으로 보고 새 토큰으로 갈아 끼운다. 옛 토큰이 다른 회원 것이면 — 새 구매의 obfuscated 가 이 회원이면 산 회원에게 옮기고(2026-11-10, 32-10), 비어 있으면 409.
-- 어댑터는 Google 의 200·204(acknowledge 성공)·404·410(토큰 없음·만료) 만 답이 정해진 응답으로 본다. 401·403(서비스 계정 권한 — Play Console 에 '재무 데이터 보기'·'주문 및 구독 관리'가 없을 때)·429·5xx·네트워크 실패는 503. 로그에 토큰·키를 남기지 않는다(토큰은 앞 8자만).
+- 어댑터는 Google 의 200·204(acknowledge 성공)·404·410(토큰 없음·만료) 만 답이 정해진 응답으로 본다. **구매 조회(`subscriptionsv2.get`)만 400 도 '구매 없음'이다**(2026-12-04 — 형식이 틀린 토큰에 Google 이 400 'Invalid Value' 를 준다, 10-14 실측. 다시 물어도 같은 답이라 503 으로 '구매 복원'을 안내하면 헛걸음이다. acknowledge·주문 조회의 400 은 그대로 503). 401·403(서비스 계정 권한 — Play Console 에 '재무 데이터 보기'·'주문 및 구독 관리'가 없을 때)·429·5xx·네트워크 실패는 503. 로그에 토큰·키를 남기지 않는다(토큰은 앞 8자만).
 - **결제 원장(`payments`)에 쓰지 않는다** — 32-3 과 같다. 결제 주문 이력은 스토어 원장 `store_transactions` 에 남긴다(35장).
 
 ### 33-4. 실시간 개발자 알림 (RTDN)
