@@ -1,10 +1,10 @@
 import os
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, status
 from fastapi.responses import RedirectResponse
 
-from api.dependencies import DB, CurrentUser, extract_bearer_token
+from api.dependencies import DB, CurrentUser, extract_bearer_token, limit_auth_rate
 from log_utils import get_logger
 from models.auth_model import AuthSession, User
 from schemas.auth_schema import (
@@ -55,7 +55,8 @@ from services.kakao_client import (
 
 logger = get_logger(__name__)
 
-router = APIRouter()
+# 이 라우터의 모든 경로(/api/auth/*)에 IP당 분당 제한을 건다 (api/dependencies.py).
+router = APIRouter(dependencies=[Depends(limit_auth_rate)])
 
 # 콜백이 앱으로 되돌아가는 목적지. 카카오는 Redirect URI 에 커스텀 스킴을 등록할 수 없으므로,
 # 카카오 → 서버(https) → 앱(딥링크) 2단으로 돌아온다.

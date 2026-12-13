@@ -17,6 +17,9 @@ from PIL import Image
 # 휴대폰 카메라의 MPO(다중 사진 JPEG)는 JPEG 로 열린다 — 'MPO' 는 열기 형식 이름이 아니라 넣으면 그 뒤 형식이 KeyError 로
 # 깨진다. HEIC 는 pillow-heif 가 없어 원래 열리지 않는다.
 ALLOWED_FORMATS = ("JPEG", "PNG", "WEBP", "AVIF")
+# 화소 상한. 단색 PNG 는 13000×13000 이 0.5MB 인데 풀면 메모리가 약 2GB 다(2026-12-13 보안 점검 — 운영은 2GB RAM 에
+# Postgres 동거). 휴대폰 사진(12~24MP)은 넉넉히 통과한다. Pillow 기본 경고선(약 9천만)보다 낮게 잡는다.
+MAX_PIXELS = 40_000_000
 
 
 def validate_image_upload(content_type: str | None, data: bytes, max_bytes: int) -> None:
@@ -25,7 +28,7 @@ def validate_image_upload(content_type: str | None, data: bytes, max_bytes: int)
     - 용량 초과 → 413
     - 빈 파일 → 400
     - content-type이 image/* 가 아님 → 415
-    - 이미지로 디코드 불가·허용 형식(ALLOWED_FORMATS) 밖 → 400
+    - 이미지로 디코드 불가·허용 형식(ALLOWED_FORMATS) 밖·화소 수(MAX_PIXELS) 초과 → 400
     """
     if len(data) > max_bytes:
         raise HTTPException(
@@ -48,9 +51,17 @@ def validate_image_upload(content_type: str | None, data: bytes, max_bytes: int)
         )
 
     try:
-        Image.open(io.BytesIO(data), formats=ALLOWED_FORMATS).verify()
+        image = Image.open(io.BytesIO(data), formats=ALLOWED_FORMATS)
+        image.verify()
     except Exception as error:  # PIL은 다양한 예외를 던진다 (UnidentifiedImageError 등).
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="유효한 이미지 파일이 아닙니다. 다른 사진으로 다시 시도해주세요.",
         ) from error
+
+    # 크기는 헤더에서 읽는다 — 픽셀을 풀지 않는다.
+    if image.width * image.height > MAX_PIXELS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="사진 해상도가 너무 큽니다. 다른 사진으로 다시 시도해주세요.",
+        )

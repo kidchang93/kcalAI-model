@@ -25,6 +25,17 @@ def test_strip_metadata_drops_exif_and_keeps_orientation():
         assert cleaned.size == (20, 40)  # 회전은 픽셀에 반영됐다
 
 
+def test_strip_metadata_shrinks_before_converting_and_keeps_orientation():
+    # 큰 사진을 원본 크기 그대로 RGB 로 풀지 않는다 — 긴 변 2048 이하로 줄여 보낸다.
+    exif = Image.Exif()
+    exif[0x0112] = 6  # Orientation: 90도 회전
+    out = io.BytesIO()
+    Image.new("RGB", (4000, 3000), "white").save(out, format="JPEG", exif=exif)
+
+    with Image.open(io.BytesIO(strip_metadata(out.getvalue()))) as cleaned:
+        assert cleaned.size == (1536, 2048)  # 줄였고, 회전도 반영됐다
+
+
 def test_strip_metadata_accepts_png_with_alpha():
     out = io.BytesIO()
     Image.new("RGBA", (8, 8), (0, 0, 0, 0)).save(out, format="PNG")

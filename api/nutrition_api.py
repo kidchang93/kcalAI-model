@@ -26,10 +26,10 @@ router = APIRouter()
         503: {"model": ErrorResponse},
     },
 )
-def estimate(request: NutritionEstimateRequest, _current_user: CurrentUser, db: DB):
-    # 미매칭(추정도 실패)은 404(FoodNotFoundError) — 앱의 kcal 수동 입력 경로로 유도한다 (19장).
+def estimate(request: NutritionEstimateRequest, current_user: CurrentUser, db: DB):
+    # 미매칭(추정도 실패)·오늘 LLM 추정 상한 초과는 404(FoodNotFoundError) — 앱의 kcal 수동 입력 경로로 유도한다 (19장).
     try:
-        nutrition, cached = estimate_nutrition(db, request.food_label)
+        nutrition, cached = estimate_nutrition(db, request.food_label, current_user.id)
     except NutritionUnavailableError as error:
         # 추정 백엔드 장애 — 미매칭이 아니다. 앱은 재시도 또는 수동 입력으로 안내한다 (19장).
         raise HTTPException(

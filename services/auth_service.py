@@ -416,7 +416,8 @@ def email_signup(
 def email_login(db: Session, email: str, password: str) -> tuple[User, AuthSession, str]:
     email = normalize_email(email)
     now = datetime.now(UTC)
-    user = _get_user_by_email(db, email)
+    # 잠가서 읽는다 — 동시에 온 실패들이 같은 횟수를 읽어 하나로 덮으면 10회 잠금이 풀린다(tests/test_auth_race.py).
+    user = db.scalar(select(User).where(User.email == email).with_for_update())
     # 없는 이메일·잠긴 계정도 해시를 한 번 계산한다 — 응답 시간으로 가입 여부가 새지 않게.
     is_valid = _verify_password(password, user.password_hash if user else None)
 
@@ -513,12 +514,14 @@ def _match_email_code(
     """`(코드 행, 오류 문구)`. 가장 최근에 보낸 코드만 유효하다 — 다시 받으면 이전 코드는 죽는다.
 
     틀리면 횟수를 올리고 flush 만 한다. 커밋은 호출부가 한다(오류로 끝나도 커밋해야 횟수가 남는다).
+    행을 잠가서 읽는다 — 동시에 보낸 추측들이 같은 횟수를 읽으면 5회 제한이 요청 수만큼 풀린다.
     """
     row = db.scalar(
         select(EmailVerificationCode)
         .where(EmailVerificationCode.email == email, EmailVerificationCode.purpose == purpose)
         .order_by(EmailVerificationCode.created_at.desc(), EmailVerificationCode.id.desc())
         .limit(1)
+        .with_for_update()
     )
 
     if (

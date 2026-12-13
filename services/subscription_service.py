@@ -328,6 +328,30 @@ def refund_vision_quota(db: Session, user_id: int, usage_date: date) -> None:
     db.commit()
 
 
+# ---- 미등록 음식 LLM 영양 추정 하루 상한 (2026-12-13 보안 점검, 19장) ----
+# 요금제와 무관하다. 사진 인식 라벨은 응답 뒤 미리 적재돼(prewarm) 여기까지 오지 않고 손으로 적은 새 이름만 온다 —
+# 정상 사용은 넉넉히 들어간다. 넘으면 호출부가 기존 404(수동 입력)로 보낸다.
+DAILY_ESTIMATE_LIMIT = 20
+
+
+def consume_estimate_quota(db: Session, user_id: int) -> bool:
+    """LLM 추정 1건을 센다(flush 까지 — 커밋은 호출부). 오늘 상한에 닿아 있으면 False.
+
+    비전 쿼터와 같은 한 문장 UPSERT 다 — 동시 요청이 각자 읽고 함께 넘지 못한다.
+    """
+    used = db.scalar(
+        pg_insert(VisionUsageDaily)
+        .values(user_id=user_id, usage_date=today_kst(), estimate_count=1)
+        .on_conflict_do_update(
+            index_elements=[VisionUsageDaily.user_id, VisionUsageDaily.usage_date],
+            set_={"estimate_count": VisionUsageDaily.estimate_count + 1, "updated_at": func.now()},
+            where=VisionUsageDaily.estimate_count < DAILY_ESTIMATE_LIMIT,
+        )
+        .returning(VisionUsageDaily.estimate_count)
+    )
+    return used is not None
+
+
 def next_vision_reset_at() -> datetime:
     # 다음 KST 자정. tz-aware 라 응답에서 UTC 로 직렬화된다.
     return datetime.combine(today_kst() + timedelta(days=1), time.min, tzinfo=KST)

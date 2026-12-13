@@ -49,6 +49,11 @@ systemctl try-reload-or-restart ssh
 # 우분투 기본 설정이 sshd 감옥을 켠다(22번은 인터넷에 열려 있어 하루 수백 번 시도가 온다).
 systemctl enable --now fail2ban
 
+# 접속 로그(uvicorn — 클라이언트 IP 포함)는 30일 뒤 지운다: 처리방침 1.7 8항 '접속 기록 30일' (2026-12-13).
+mkdir -p /etc/systemd/journald.conf.d
+printf '[Journal]\nMaxRetentionSec=30day\n' > /etc/systemd/journald.conf.d/90-retention.conf
+systemctl restart systemd-journald
+
 # ---- 2. Postgres: 유저·DB·확장 (idempotent) ----
 log "Postgres 유저·DB 준비"
 : "${DB_PASSWORD:=}"

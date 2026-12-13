@@ -51,7 +51,10 @@ GROUP_ACTIVITY_SHARE = "group_activity_share"
 # DATA_MODEL 35장). 약관은 1.5 그대로다. 시행일(앱 constants/legal.ts PRIVACY_EFFECTIVE_DATE)에 원장과 함께 배포한다.
 # 1.5 를 보내는 이미 깔린 앱 빌드는 받는다(_ACCEPTED_PREVIOUS_VERSIONS). 재동의는 요구하지 않는다(가입 때만 검증).
 TERMS_VERSION = "1.5"
-PRIVACY_VERSION = "1.6"
+# 2026-12-13 작성: privacy 1.6 → 1.7(접속 IP·접속 일시 자동 수집, 부정 이용 방지·보안 목적, 접속 기록 30일 — 보안 점검에서
+# uvicorn 접속 로그가 IP 를 남기는 것을 확인, 대표 결정: 방침을 고친다). 12-20 시행(12-13 업데이트 이력 공지). 약관은 1.5 그대로.
+# 1.6 을 보내는 이미 깔린 앱 빌드는 받는다(_ACCEPTED_PREVIOUS_VERSIONS). 재동의는 요구하지 않는다(가입 때만 검증).
+PRIVACY_VERSION = "1.7"
 SENSITIVE_HEALTH_VERSION = "v1.2"
 GROUP_ACTIVITY_SHARE_VERSION = "v1.0"
 
@@ -85,7 +88,7 @@ _CURRENT_VERSIONS = {
 # `is_current` 는 여전히 False 다(낡은 것은 낡은 것이다).
 _ACCEPTED_PREVIOUS_VERSIONS = {
     TERMS: frozenset({"1.4"}),
-    PRIVACY: frozenset({"1.4", "1.5"}),
+    PRIVACY: frozenset({"1.4", "1.5", "1.6"}),
 }
 
 # 앱이 옛 문서를 보여주고 있을 때의 사용자 메시지. 앱을 최신으로 올리면 해소된다.

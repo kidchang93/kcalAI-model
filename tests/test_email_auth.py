@@ -316,7 +316,9 @@ def test_login_failures_share_one_message(client, outbox):
     assert wrong_password.json() == unknown_email.json()
 
 
-def test_lockout_blocks_even_the_right_password(client, db, outbox):
+def test_lockout_blocks_even_the_right_password(client, db, outbox, monkeypatch):
+    # 계정 잠금을 보는 테스트다 — 같은 IP 로 1분에 10번을 넘기므로 IP 속도 제한(test_auth_api)은 비켜 둔다.
+    monkeypatch.setattr("api.dependencies.AUTH_RATE_LIMIT_PER_MINUTE", 100)
     _signed_up(client, outbox)
 
     for _ in range(auth_service.LOGIN_MAX_FAILURES):

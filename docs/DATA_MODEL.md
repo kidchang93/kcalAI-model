@@ -1003,7 +1003,7 @@ UNIQUE(`user_id`, `rec_date`, `meal_type`).
 |---|---|---|---|
 | `DELETE` | `/api/groups/{id}/members/me` | 멤버 탈퇴 → `{message}`. 탈퇴자 소유 펫의 `group_pets` 연결도 함께 해제한다 (펫 공유의 전제인 소유자 멤버십이 사라지므로) | 멤버만. **소유자는 400** ("그룹 삭제로 진행" 안내). 비멤버·없는 그룹 404 |
 | `DELETE` | `/api/groups/{id}` | 그룹 삭제 → `{message}`. `group_members`·`group_pets` 연결을 함께 지우고 그룹 행을 **물리 삭제**한다 (`groups`에 `deleted_at` 없음). **펫·급여 기록은 삭제하지 않는다** — 소유자·펫에 귀속 | **소유자만.** 비소유 멤버 403, 비멤버 404 (존재 은닉) |
-| `DELETE` | `/api/groups/{id}/members/{user_id}` | 멤버 제거 → `{message}`. 제거 대상 소유 펫의 `group_pets` 연결도 함께 해제 (탈퇴와 동일) | **소유자만** (비소유 멤버 403, 비멤버 404). 소유자 자신 제거 400, 대상이 멤버가 아니면 404 |
+| `DELETE` | `/api/groups/{id}/members/{user_id}` | 멤버 제거 → `{message}`. 제거 대상 소유 펫의 `group_pets` 연결도 함께 해제 (탈퇴와 동일). **초대 코드를 새로 만든다**(2026-12-13) | **소유자만** (비소유 멤버 403, 비멤버 404). 소유자 자신 제거 400, 대상이 멤버가 아니면 404 |
 | `DELETE` | `/api/groups/{id}/pets/{pet_id}` | 펫 참여 해제 → `{message}` | **펫 소유자 또는 그룹 소유자.** 그 외 멤버 403, 비멤버 404, 미참여·soft delete된 펫 404 |
 
 ### 데이터 관계 결정 (근거)
@@ -1011,6 +1011,7 @@ UNIQUE(`user_id`, `rec_date`, `meal_type`).
 - **급여 기록(`pet_feeding_logs`)은 어떤 라우트에서도 삭제하지 않는다.** `pet_id` FK로 펫에 귀속되며, 9장에서 펫 soft delete 시에도 기록을 지우지 않고 조회만 차단하는 것과 같은 규칙이다. 그룹은 기록의 소유자가 아니라 공유 통로일 뿐이다.
 - **그룹 삭제는 물리 삭제다.** `groups`·`group_members`·`group_pets`에는 `deleted_at`이 없고(리비전 0004), 연결 테이블만 지우면 다른 엔티티(사용자·펫·기록)는 무손실이므로 soft delete를 새로 도입하지 않았다. `invite_code`(unique)도 함께 반환된다.
 - **탈퇴·제거 시 해당 사용자 소유 펫의 그룹 참여를 자동 해제한다.** 9장의 펫 참여 조건이 "그룹 멤버이면서 펫 소유자"이므로, 소유자가 멤버가 아니게 되면 참여의 전제가 깨진다. 남은 멤버가 그 펫의 급여 기록에 계속 접근하는 것(`_get_accessible_pet`의 그룹 공유 경로)을 막는 개인정보 최소노출 결정이기도 하다.
+- **멤버를 내보내면 초대 코드를 바꾼다** (2026-12-13 보안 점검). 내보낸 사람은 옛 코드를 알고 있어 바로 다시 들어올 수 있었다 — 그룹은 식단·펫 급여 기록을 보는 통로다. 남은 멤버는 상세(`GET /api/groups/{id}`)에서 새 코드를 본다(앱은 제거 뒤 상세를 다시 불러 그린다). 스스로 나간 멤버(`members/me`)는 바꾸지 않는다 — 다시 초대받는 것이 정상 흐름이다. 회귀 `tests/test_group_service.py`.
 - 라우트 등록 순서: `/members/me`를 `/members/{user_id}`보다 먼저 등록한다 — `me`가 int 경로 매개변수에 걸려 422가 나는 것을 막는다 (`api/group_api.py`).
 
 ### 실측 (2026-07-11, 로컬)
@@ -1187,6 +1188,17 @@ mfds(실측) > curated(감수) > mfds_processed > mfds_raw > llm(추정)
 
 > **개정 (2026-07-21, `docs/CKD_NUTRITION.md` 3-5):** 응답에 `sodium_mg`·`potassium_mg`·`phosphorus_mg`(nullable, DB 실측 그대로)가 **추가**됐다. 신장병 사용자가 **먹은 음식**의 수치를 확인하는 근거다. 등급(tier)은 **싣지 않는다** — 등급 판정은 질병 태그를 읽어야 해서 이 라우트의 동의 요건(Bearer만)이 `sensitive_health` 필수로 바뀌고, 미동의 사용자의 칼로리 조회까지 403이 되기 때문이다. 등급은 경고 API(16장)가 담당한다.
 
+### 회원별 하루 추정 상한 (2026-12-13 보안 점검 · 리비전 0034)
+
+`/api/nutrition/estimate` 는 미등록 라벨마다 Gemini 를 불렀고 사용량을 세지 않았다 — 아무 이름이나 보내면 무제한으로 부를 수 있어 비용이 나가고, 키 한도가 차면 사진 인식까지 멈춘다.
+
+- 회원별 **하루 20건**(`subscription_service.DAILY_ESTIMATE_LIMIT`, 요금제 무관, KST 자정 리셋). 데이터셋·llm 캐시에 있는 라벨은 세지 않는다 — **Gemini 를 부르기 직전에만** 센다. 사진 인식 라벨은 prewarm 이 미리 적재해 여기까지 오지 않으므로, 세는 것은 손으로 적은 새 이름뿐이다.
+- 카운터는 비전 쿼터와 같은 행 `vision_usage_daily.estimate_count`(20장)이고 같은 한 문장 UPSERT(`WHERE estimate_count < limit`)다.
+- **센 것을 Gemini 호출 전에 커밋한다** — 추정이 404(음식 아님·게이트 탈락)·503 으로 끝나도 남는다. 환불하지 않는다: 음식 아닌 이름을 쏟아붓는 것도 막아야 해서다.
+- 넘으면 **기존 404**(`FoodNotFoundError`, 같은 문구)다 — 앱은 이미 404 를 kcal 수동 입력으로 잇는다. 응답 계약 변경 없음.
+- prewarm(`user_id` 없음)은 세지 않는다 — 사진 인식 쿼터가 이미 묶는다(사진당 최대 10라벨).
+- 회귀 `tests/test_nutrition_estimate_quota.py` (21번째 요청은 Gemini 를 부르지 않고 404).
+
 ### 남은 과제
 
 - 앱(`k-calAI-RN`)의 `source='llm'` 배지·503 처리 — API 계약 변경이므로 같은 작업 단위에서 반영한다.
@@ -1340,7 +1352,7 @@ mfds(실측) > curated(감수) > mfds_processed > mfds_raw > llm(추정)
 |---|---|
 | `plans` | `code` `String(20)` PK · `label_ko` · `price_krw` · `daily_vision_quota` · `max_group_members` · `max_pets` · `max_owned_groups` · `sort_order` · `is_active` |
 | `user_subscriptions` | `user_id` **PK**/FK(users) · `plan_code` FK(plans) · `started_at` · `updated_at` |
-| `vision_usage_daily` | `user_id` + `usage_date` **복합 PK** · `used_count` · `updated_at` |
+| `vision_usage_daily` | `user_id` + `usage_date` **복합 PK** · `used_count` · `estimate_count`(미등록 음식 LLM 추정 건수, 리비전 0034 — 19장) · `updated_at` |
 
 `user_subscriptions.user_id`를 PK로 둬서 **회원 1 : 요금제 1을 스키마로 강제**한다.
 
@@ -1535,7 +1547,7 @@ CSRF 방어용 `state`는 `{platform, nonce, exp}`를 `AUTH_CODE_PEPPER`로 HMAC
 카카오 공식 문서: *"서비스에서 탈퇴 … 시 서비스는 반드시 탈퇴 과정에 연결 해제 요청을 포함해야 합니다."*
 
 - `POST https://kapi.kakao.com/v1/user/unlink` 를 **어드민 키** 방식(`target_id_type=user_id`)으로 부른다 — 카카오 액세스 토큰을 서버에 보관하지 않기 때문이다.
-- **우리 쪽 파기를 커밋한 뒤에** 부르고, **실패해도 예외를 올리지 않는다.** 카카오 장애로 개인정보 파기(법정 의무)가 막히면 안 된다. 실패는 로그로 남겨 수동 정리한다.
+- **우리 쪽 파기를 커밋한 뒤에** 부르고, **실패해도 예외를 올리지 않는다.** 카카오 장애로 개인정보 파기(법정 의무)가 막히면 안 된다. 실패는 로그로 남긴다 — **회원번호는 뒤 4자리만**(2026-12-13 보안 점검: 파기한 식별자가 로그에 남으면 파기가 아니다). 그래서 로그만으로는 실패 건을 다시 끊을 수 없다 — 연결은 사용자가 카카오 계정 설정(연결된 서비스 관리)에서도 끊을 수 있다. 회귀 `tests/test_kakao_client.py`.
 
 ### 환경변수
 
@@ -1677,6 +1689,8 @@ POST /api/auth/email/password-reset      {email, code, new_password} → 200 (�
 | **코드 요청 응답은 가입 여부와 무관하게 같다** — 이미 회원이면 코드 대신 '이미 가입됨' 안내 메일, 미가입 재설정이면 메일 없음. **코드 행은 어느 쪽이든 쌓인다** | 만성질환 앱에 가입했다는 사실 자체가 건강 정보다. 응답·429 가 갈리면 주소만으로 가입 여부를 알아낸다 |
 | 로그인 실패는 **하나의 문구**(없는 이메일·틀린 비밀번호·잠김) · 없는 이메일도 해시를 한 번 계산 | 문구나 응답 시간으로 가입 여부가 새지 않게 |
 | 연속 10회 실패 → 15분 잠금, 성공·재설정 때 해제 | 비밀번호 대입. 잠금으로 남의 로그인을 15분 막을 수는 있다 — 감수한 트레이드오프 |
+| 코드 대조·로그인은 **행을 잠그고(`FOR UPDATE`) 읽는다** (2026-12-13) | 동시에 보낸 추측들이 같은 시도 횟수를 읽고 하나로 덮어쓰면 5회·10회 제한이 요청 수만큼 풀린다(수정 전 실측: 동시 2건이 1회로 셌다). 회귀 `tests/test_auth_race.py` |
+| **`/api/auth/*` 전체에 IP 당 분당 10회** (2026-12-13, `api/dependencies.limit_auth_rate`) | 없는 주소의 로그인도 scrypt 를 돌리고, 코드 요청은 하루 메일 한도를 쓴다. 넘으면 429. 가입 한 번이 6요청쯤이라 정상 사용은 걸리지 않는다. IP 는 uvicorn 메모리에만 1분 두고 저장·로그하지 않는다. Caddy 가 X-Forwarded-For 를 접속 주소로 덮어 넘기고 uvicorn 이 오른쪽부터 믿지 않는 첫 주소를 쓰므로 클라이언트가 보낸 헤더로는 못 바꾼다. `shortcut:` — 프로세스 하나·고정 1분 창이라 재시작하면 0, 창 경계에서 2배까지, 워커를 늘리면 그만큼 풀린다(그때 Redis·Caddy 제한으로) |
 | 비밀번호 영문+숫자 8~64자, scrypt(N=2^14, r=8, p=5 — OWASP 최소 권장, 1건 약 0.1초) | 느린 해시라 DB 가 털려도 대입이 느리다. bcrypt 가 아니라 scrypt 인 이유: 메모리를 써서 GPU 대입이 어렵고, 72바이트에서 잘리지 않고, stdlib 다(OWASP 순위 Argon2id → scrypt → bcrypt). 비용은 해시 문자열에 담겨 나중에 올려도 옛 해시가 검증된다. ⚠️ AES(혈액형·Apple 토큰)는 되돌려 읽어야 하는 값이라 해시로 바꿀 수 없다 — 그쪽 위험은 대입이 아니라 키가 DB 와 함께 새는 것이다 |
 | 재설정하면 **그 계정의 모든 세션 폐기** | 잃어버린 기기·탈취된 세션이 남지 않게 |
 | SMTP 는 465(TLS) 또는 STARTTLS **필수**, 평문은 localhost 만 | 평문으로 떨어지면 코드와 SMTP 비밀번호가 그대로 흐른다 |
@@ -1691,7 +1705,8 @@ POST /api/auth/email/password-reset      {email, code, new_password} → 200 (�
 #### 한계
 
 - 계정 전체 하루 한도는 남이 아무 주소로나 요청해 소진하면 그날 이메일 가입이 막힌다(`ponytail:` 주석).
-  실제로 일어나면 IP 단위 제한을 둔다 — 지금은 IP 를 수집하지 않는다(처리방침 2장).
+  2026-12-13 부터 IP 당 분당 10회 제한이 있어 한 곳에서 쏟아붓지는 못하지만, 여러 IP 로 나눠 보내면 여전히 이 한도가 마지막 방어선이다.
+  통신사 공유 IP(CGNAT) 뒤의 정상 사용자가 같은 1분에 몰리면 함께 429 를 받을 수 있다.
 - 발송이 실패해도 코드 행이 남아 재요청이 1분 막힌다(사용자는 '보냈어요'를 보고 메일을 못 받는다). 응답 뒤에 보내는 대가다.
 - 로그인 중 비밀번호 변경·이메일 변경은 없다. 재설정(코드 메일)으로 대신한다.
 - 메일이 스팸함에 들어갈 수 있다(개인 메일 계정 발송). 도메인 메일(SPF·DKIM)로 옮길 때 `SMTP_*` 만 바꾼다.

@@ -194,7 +194,8 @@ def unlink(kakao_id: str) -> None:
 
     어드민 키 방식을 쓰는 이유는 카카오 액세스 토큰을 서버에 보관하지 않기 때문이다.
     실패해도 예외를 올리지 않는다 — 카카오 장애로 **우리 쪽 회원 탈퇴(개인정보 파기)가 막히면
-    안 된다.** 실패는 로그로 남겨 수동 정리한다.
+    안 된다.** 실패는 로그로 남긴다. 회원번호는 뒤 4자리만 — 탈퇴로 지운 개인정보를 로그에 남기지 않는다
+    (2026-12-13 보안 점검). 연결은 사용자가 카카오 계정 설정에서도 끊을 수 있다.
     """
     if not KAKAO_ADMIN_KEY:
         logger.error("kakao unlink skipped: KAKAO_ADMIN_KEY 미설정")
@@ -208,10 +209,10 @@ def unlink(kakao_id: str) -> None:
             timeout=KAKAO_TIMEOUT_SECONDS,
         )
     except requests.RequestException as error:
-        logger.error(f"kakao unlink fail kakao_id={kakao_id}: {error!r}")
+        logger.error(f"kakao unlink fail kakao_id=***{kakao_id[-4:]}: {error!r}")
         return
 
     if response.status_code >= 400:
         logger.error(
-            f"kakao unlink fail kakao_id={kakao_id} status={response.status_code}"
+            f"kakao unlink fail kakao_id=***{kakao_id[-4:]} status={response.status_code}"
         )

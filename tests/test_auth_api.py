@@ -199,3 +199,21 @@ def test_switch_account_forces_the_kakao_login_screen(client):
 
     assert "prompt=login" not in default.headers["location"]
     assert "prompt=login" in switching.headers["location"]
+
+
+# ---- 로그인 전 라우트 속도 제한 (2026-12-13 보안 점검) ----
+
+def test_auth_routes_are_rate_limited_per_ip(client):
+    # 이메일 로그인은 없는 주소에도 scrypt 를 돌리고, 코드 요청은 하루 메일 한도를 쓴다 — IP 하나가 쏟아붓지 못하게 한다.
+    from api.dependencies import AUTH_RATE_LIMIT_PER_MINUTE
+
+    for _ in range(AUTH_RATE_LIMIT_PER_MINUTE):
+        assert client.get("/api/auth/kakao/start").status_code == 302
+
+    blocked = client.get("/api/auth/kakao/start")
+    assert blocked.status_code == 429
+    assert blocked.json()["detail"]
+
+    # 다른 IP 는 막지 않는다.
+    with TestClient(client.app, follow_redirects=False, client=("203.0.113.9", 50000)) as other:
+        assert other.get("/api/auth/kakao/start").status_code == 302

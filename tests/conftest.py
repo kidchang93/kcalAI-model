@@ -73,6 +73,14 @@ def db(_engine):
         connection.close()
 
 
+@pytest.fixture(autouse=True)
+def _reset_auth_rate_limit():
+    # /api/auth/* 속도 제한은 프로세스 전역 카운터다 — 테스트들이 같은 IP(testclient)로 쌓아 429 가 나지 않게 비운다.
+    from api.dependencies import _auth_rate_hits
+
+    _auth_rate_hits.clear()
+
+
 @pytest.fixture
 def user(db):
     """기본 kakao_id/nickname의 테스트 유저. 다른 값이 필요하면 `factories.make_user`를 직접 쓴다."""

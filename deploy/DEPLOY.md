@@ -208,6 +208,16 @@ sudo systemctl reload caddy
 
 Caddy가 인증서를 자동 발급·갱신한다. 확인: `https://caretable.kr/api/plans`·`https://api.kcalai.link/api/plans` 200, `https://api.kcalai.link/` → `https://caretable.kr/` 302.
 
+> **`local_deploy.sh`는 `/etc/caddy`를 건드리지 않는다.** Caddyfile.example 을 바꾼 배포는 코드를 올린 뒤 서버에서 위 세 줄(validate → cp → reload)을 따로 돌린다. reload 는 끊김 없이 바뀐다.
+>
+> **CSP(2026-12-13 보안 점검)**: `(app)` 의 `Content-Security-Policy` 는 같은 오리진만 허용하고, 인라인 스크립트는 정적 HTML 마다 들어가는 한 줄 `globalThis.__EXPO_ROUTER_HYDRATE__=true;` 의 해시 하나만 받는다. 반영 뒤 `curl -sI https://caretable.kr/auth | grep -i content-security` 로 헤더를 보고, 브라우저 콘솔에 CSP 위반이 없는지 로그인·홈·요금제 화면에서 본다. **Expo·expo-router 를 올리면 해시를 다시 확인한다** — 웹을 빌드하고 아래가 Caddyfile 의 `sha256-…` 와 같은지 본다. 다르면(줄이 바뀌면) 그 줄만 막히고 콘솔에 위반이 찍힌다.
+>
+> ```bash
+> python3 -c "import re,glob,hashlib,base64;print({'sha256-'+base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() for f in glob.glob('kcalAI-model/webapp/**/*.html',recursive=True) for a,s in re.findall(r'<script([^>]*)>(.*?)</script>',open(f).read(),re.S) if 'src=' not in a})"
+> ```
+>
+> 토스 결제창(`js.tosspayments.com`)은 닫혀 있어 CSP 에 없다. 웹 결제를 다시 열면 `script-src`·`frame-src`·`connect-src` 에 토스 도메인을 더한다.
+
 > **웹 본 주소 `caretable.kr`(2026-10-22, 10-17 엔 302 넘김만 했다)**: DNS는 Route 53(개인 계정, 영역 `Z02947492Z4V3YMKMBK1K` — 등록은 가비아, 네임서버만 Route 53). Caddy는 `caretable.kr`에서 웹과 API를 **직접 서빙**하고, `www`는 `caretable.kr`로, `api.kcalai.link`는 **`/api/*`만 서빙하고 웹 화면 경로는 `caretable.kr`로 302**(경로 유지 — 약관·지원·초대 링크가 그대로 열린다). 웹 카카오 로그인은 페이지가 카카오로 갔다가 `KAKAO_REDIRECT_URI` 오리진의 상대 경로 `/auth`로 돌아오므로, 이 값을 웹과 같은 오리진(`https://caretable.kr/api/auth/kakao/callback`)으로 바꿨다 — 카카오 콘솔 REST API 키 Redirect URI 에 두 도메인이 모두 등록돼 있다. 웹은 API를 상대 경로로 불러 `CORS_ALLOW_ORIGINS`는 바꿀 필요가 없었다. 웹 로그인은 오리진별 localStorage 라 옮기면 한 번 다시 로그인한다. `api.kcalai.link`는 깔린 앱(`EXPO_PUBLIC_API_ORIGIN`·초대 링크 기본값)·스토어 알림 URL 때문에 계속 살린다 — 정리하려면 다음 앱 버전에서 API 오리진을 바꾸고 옛 버전이 빠진 뒤에. 고정 IP는 2026-10-22 에 붙였다 — IP가 다시 바뀌면 두 영역(kcalai.link·caretable.kr)의 A 레코드를 모두 바꾼다.
 
 > nginx+certbot를 선호하면: nginx 설치 → `proxy_pass http://127.0.0.1:8000;` server 블록 → `certbot --nginx -d api.kcalai.link`. Caddy가 설정이 더 단순해 권장.

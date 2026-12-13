@@ -244,6 +244,8 @@ def remove_member(db: Session, user_id: int, group_id: int, target_user_id: int)
 
     _detach_pets_owned_by(db, group_id, target_user_id)
     db.delete(target)
+    # 내보낸 사람이 알고 있는 코드로 다시 들어오지 못하게 바꾼다. 남은 멤버는 상세에서 새 코드를 본다.
+    group.invite_code = _generate_invite_code(db)
     db.commit()
 
 

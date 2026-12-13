@@ -81,7 +81,7 @@ class UserSubscription(Base):
 
 
 class VisionUsageDaily(Base):
-    """비전 LLM 일일 사용량 카운터 (user_id + KST 날짜).
+    """비전 LLM 일일 사용량 카운터 (user_id + KST 날짜). `estimate_count` 는 미등록 음식의 LLM 영양 추정 건수다(0034).
 
     호출 로그를 COUNT 하지 않고 카운터 행을 두는 이유는, 한도 판정과 증가를 한 문장의
     UPSERT 로 원자화하기 위해서다 (동시 요청이 한도를 넘겨 통과하는 경합을 막는다).
@@ -93,6 +93,7 @@ class VisionUsageDaily(Base):
     # KST 기준 날짜. UTC 로 저장하면 한국 사용자의 자정 리셋 체감과 9시간 어긋난다.
     usage_date: Mapped[date] = mapped_column(Date, primary_key=True)
     used_count: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    estimate_count: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
     updated_at: Mapped[UpdatedAt]
 
 

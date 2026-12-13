@@ -76,8 +76,12 @@ def strip_metadata(image_bytes: bytes) -> bytes:
     약속하므로(App Store 5.1.2(i), 2026-10-05) 앱 설정에 기대지 않고 여기서 지운다. 회전 정보는
     픽셀에 반영한 뒤 버린다. 업로드 검증(validate_image_upload)이 Pillow 디코드를 통과시킨 바이트만
     오므로 여기서 열지 못할 일은 없다.
+
+    원본 크기 그대로 RGB 로 풀지 않고 긴 변 2048 이하로 먼저 줄인다 — 메모리를 묶는다(2026-12-13 보안 점검).
+    JPEG 는 thumbnail 이 디코드 단계에서부터 줄여 읽는다(draft).
     """
     with Image.open(io.BytesIO(image_bytes)) as image:
+        image.thumbnail((2048, 2048))
         upright = ImageOps.exif_transpose(image).convert("RGB")
     out = io.BytesIO()
     upright.save(out, format="JPEG", quality=90)

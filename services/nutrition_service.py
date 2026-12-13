@@ -9,6 +9,7 @@ from services.errors import NotFoundError
 from services import chronic_food_rules, ckd_food_rules, citations, meta_service
 from services.food_synonyms import expand_variants
 from services.serving_size import parse_serving_size_g
+from services.subscription_service import consume_estimate_quota
 from services.gemini_nutrition_service import (
     NutritionEstimationError,
     NutritionEstimationUnavailable,
@@ -41,11 +42,16 @@ class NutritionUnavailableError(RuntimeError):
     """추정 백엔드 장애. api 가 503 으로 변환한다 — 미매칭(404)과 구분한다 (19장)."""
 
 
-def estimate_nutrition(db: Session, food_label: str) -> tuple[FoodNutrition, bool]:
+def estimate_nutrition(
+    db: Session, food_label: str, user_id: int | None = None
+) -> tuple[FoodNutrition, bool]:
     """영양 조회. 1패스 데이터셋 → 2패스 llm 캐시 → 실패 시 LLM 1회 추정·적재 (19장).
 
     조회 경로에 LLM 은 없다. 미등록 라벨만 **한 번** 추정해 food_nutrition(source='llm')
     으로 동결하고, 이후 같은 라벨은 그 행을 그대로 읽는다 — 같은 음식은 항상 같은 값이다.
+
+    `user_id` 가 있으면(사용자 요청) LLM 추정을 회원별 하루 상한으로 센다 — 넘으면 404(수동 입력).
+    prewarm 은 넘기지 않는다 — 사진 인식 쿼터가 이미 묶는다(사진당 최대 10라벨).
 
     반환의 두 번째 값(cached)은 기존 행을 읽었으면 True, 이번에 새로 추정·적재했으면 False.
     """
@@ -60,6 +66,13 @@ def estimate_nutrition(db: Session, food_label: str) -> tuple[FoodNutrition, boo
     cached_row = _exact_or_spaceless(db, label, (LLM_SOURCE,))
     if cached_row is not None:
         return cached_row, True
+
+    if user_id is not None:
+        if not consume_estimate_quota(db, user_id):
+            logger.info(f"nutrition estimate daily limit user_id={user_id}")
+            raise FoodNotFoundError(_NOT_FOUND_MESSAGE)
+        # 추정이 실패(404·503)로 끝나도 센 것은 남겨야 한다 — 음식 아닌 이름을 쏟아붓는 것도 막는다.
+        db.commit()
 
     return _estimate_and_store(db, label), False
 

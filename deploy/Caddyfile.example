@@ -10,6 +10,12 @@
         X-Content-Type-Options "nosniff"
         X-Frame-Options "DENY"
         Referrer-Policy "strict-origin-when-cross-origin"
+        # CSP(2026-12-13 보안 점검) — 웹은 같은 오리진의 번들·API·폰트만 쓴다. 스크립트 해시는 정적 HTML 마다 들어가는
+        # 한 줄 `globalThis.__EXPO_ROUTER_HYDRATE__=true;` 의 것이다 — Expo 를 올려 이 줄이 바뀌면 다시 계산한다(DEPLOY.md 4장).
+        # style 'unsafe-inline' 은 react-native-web 이 <style>·style 속성을 쓰기 때문이고, data:·blob: 은 사진 고르기
+        # (expo-image-picker 가 data:/blob: URL 을 주고 앱이 fetch 해 올린다)다. 토스 결제창은 닫혀 있어 넣지 않았다 —
+        # 다시 열면 script·frame·connect 에 토스 도메인을 더한다.
+        Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-67fhrP0+BkBqmgGGXTtgiVO/9EQs3QruYNU/7fnRkI8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
         -Server
         -Via
     }

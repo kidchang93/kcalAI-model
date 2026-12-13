@@ -79,3 +79,19 @@ def test_rejects_formats_outside_allowlist(fmt):
         validate_image_upload("image/tiff", _image_bytes(fmt), MAX_BYTES)
     assert exc.value.status_code == 400
 
+
+def test_rejects_pixel_bomb():
+    # 5천만 화소 단색 PNG 는 수백 KB 지만 RGB 로 풀면 150MB 다(2026-12-13 보안 점검 — 13000×13000 이 약 2GB).
+    buffer = io.BytesIO()
+    Image.new("1", (10000, 5000)).save(buffer, format="PNG")
+    with pytest.raises(HTTPException) as exc:
+        validate_image_upload("image/png", buffer.getvalue(), MAX_BYTES)
+    assert exc.value.status_code == 400
+
+
+def test_accepts_phone_camera_resolution():
+    # 휴대폰 24MP(6000×4000)는 통과해야 한다.
+    buffer = io.BytesIO()
+    Image.new("1", (6000, 4000)).save(buffer, format="PNG")
+    validate_image_upload("image/png", buffer.getvalue(), MAX_BYTES)  # 예외 없음
+
