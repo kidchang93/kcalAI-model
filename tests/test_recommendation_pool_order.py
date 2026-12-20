@@ -57,3 +57,35 @@ def test_representative_menus_come_first_and_tag_sort_applies_within(db, pool_ro
 
 def test_without_tags_representative_menus_still_lead(db, pool_rows):
     assert _pool_labels(db, [])[:2] == ["테스트대표 고염", "테스트대표 저염"]  # 그 안은 id 순
+
+
+@pytest.mark.parametrize(
+    ("group", "serving_g", "recommended"),
+    [
+        ("찌개 및 전골류", "100", False),  # 김치순두부 100ml·107mg — 식품중량이 기준량 그대로다
+        ("김치류", "100", False),
+        ("국 및 탕류", "62.5", False),  # 메밀묵국 — 한 그릇이 아니다
+        ("국 및 탕류", "150", True),
+        ("볶음류", "58", True),  # 반찬은 작은 게 정상이다
+        ("찌개 및 전골류", None, True),  # 무게 미상은 이 규칙의 대상이 아니다
+    ],
+)
+def test_rows_without_a_real_serving_are_not_recommended(db, group, serving_g, recommended):
+    label = "0테스트한끼양"
+    db.add(
+        FoodNutrition(
+            food_label=label,
+            kcal_per_serving=42,
+            serving_desc="1인분",
+            serving_size_g=None if serving_g is None else Decimal(serving_g),
+            sodium_mg=Decimal("-1"),  # 실제 행보다 앞에 와야 쿼터에 밀려 빠진 것과 구분된다
+            food_group=group,
+            source="mfds",
+        )
+    )
+    db.flush()
+    low_sodium = SimpleNamespace(dietary_tags=["low_sodium"])
+
+    labels = [row.food_label for row in svc._candidate_pool(db, "lunch", None, [low_sodium], [])]
+
+    assert (label in labels) is recommended

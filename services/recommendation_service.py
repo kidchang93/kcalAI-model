@@ -2,7 +2,7 @@ import random
 from datetime import date
 from math import ceil
 
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from models.health_model import FoodNutrition
@@ -24,6 +24,19 @@ CANDIDATE_POOL_SIZE = 40
 # 30 kcal 은 "한 입이라도 먹은 것으로 칠 수 있는 최소치"로 잡은 값이다. 후보 풀에서만 빼는
 # 것이라 사용자가 차를 직접 기록하는 데는 아무 영향이 없다.
 MIN_RECOMMENDABLE_KCAL = 30
+
+# 한 끼 양을 모르는 행은 추천하지 않는다. **정책값이다** (지침 근거가 아니다, 2026-12-20).
+#
+# 식약처 원본에는 '식품중량'이 영양값 기준량(100 g/ml) 그대로인 행이 있다(19,495행 중 1,213행). 한 끼
+# 양이 아니라 100 g 당 값인데 1인분으로 저장돼, 나트륨이 실제보다 낮아 보이고 질환 태그 정렬에서 앞에
+# 온다 (김치순두부 100 ml·107 mg ↔ 김치찌개 400 g·1,964 mg). 원본의 '1인(회)분량 참고량' 칸이 전부
+# 비어 있어 환산할 근거가 없으므로 후보에서만 뺀다.
+#
+# 한 그릇 음식은 기준량이 아니어도 너무 작은 행이 있다(메밀묵국 62 ml). 국 및 탕류 중앙값 300 ml 의 절반을
+# 하한으로 둔다. 반찬은 작은 게 정상이라 하한이 없다.
+NUTRIENT_BASE_G = 100
+BOWL_GROUPS = ("국 및 탕류", "찌개 및 전골류", "면 및 만두류", "죽 및 스프류")
+MIN_BOWL_SERVING_G = 150
 
 # 이름에 이 글자가 있으면 "변형·상품 행"으로 보고 같은 그룹의 대표 메뉴 뒤로 보낸다. **정책값이다**
 # (지침 근거가 아니다, 2026-10-05).
@@ -241,6 +254,17 @@ def _candidate_pool(
         FoodNutrition.food_group.in_(groups),
         # 무열량 음료 배제 (MIN_RECOMMENDABLE_KCAL 주석 참고).
         FoodNutrition.kcal_per_serving >= MIN_RECOMMENDABLE_KCAL,
+        # 한 끼 양을 모르는 행 배제 (NUTRIENT_BASE_G 주석 참고). 무게 미상(NULL)은 그대로 둔다.
+        or_(
+            FoodNutrition.serving_size_g.is_(None),
+            and_(
+                FoodNutrition.serving_size_g != NUTRIENT_BASE_G,
+                or_(
+                    FoodNutrition.food_group.not_in(BOWL_GROUPS),
+                    FoodNutrition.serving_size_g >= MIN_BOWL_SERVING_G,
+                ),
+            ),
+        ),
     ]
 
     if remaining_kcal is not None:
