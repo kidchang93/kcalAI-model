@@ -20,6 +20,7 @@ from schemas.health_schema import (
     TrendsResponse,
     WeightCreateRequest,
     WeightResponse,
+    WeightUpdateRequest,
 )
 from services import health_service, medical_report_service
 
@@ -204,3 +205,12 @@ def create_weight(request: WeightCreateRequest, current_user: CurrentUser, db: D
 )
 def list_weights(current_user: CurrentUser, db: DB):
     return health_service.list_weights(db, current_user.id)
+
+
+@router.put(
+    "/weights/{weight_id}",
+    response_model=WeightResponse,
+    responses={401: {"model": ErrorResponse}, 404: {"model": ErrorResponse}},
+)
+def update_weight(weight_id: int, request: WeightUpdateRequest, current_user: CurrentUser, db: DB):
+    return health_service.update_weight(db, current_user.id, weight_id, request.weight_kg)

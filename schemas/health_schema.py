@@ -234,6 +234,10 @@ class WeightCreateRequest(BaseModel):
     measured_at: datetime | None = None
 
 
+class WeightUpdateRequest(BaseModel):
+    weight_kg: float = Field(..., gt=0, le=500)
+
+
 class WeightResponse(BaseModel):
     id: int
     user_id: int

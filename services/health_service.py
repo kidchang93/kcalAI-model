@@ -426,19 +426,37 @@ def create_weight(
     )
     db.add(log)
     db.flush()
-
-    # 프로필의 weight_kg 는 최신값 캐시다. 가장 최근 측정으로 동기화한다.
-    profile = db.scalar(select(UserProfile).where(UserProfile.user_id == user_id))
-    if profile is not None:
-        latest_measured_at = db.scalar(
-            select(func.max(WeightLog.measured_at)).where(WeightLog.user_id == user_id)
-        )
-        if latest_measured_at is not None and log.measured_at >= latest_measured_at:
-            profile.weight_kg = Decimal(str(weight_kg))
+    _sync_profile_weight(db, log)
 
     db.commit()
     db.refresh(log)
     return log
+
+
+def update_weight(db: Session, user_id: int, weight_id: int, weight_kg: float) -> WeightLog:
+    log = db.scalar(select(WeightLog).where(WeightLog.id == weight_id))
+
+    # 존재하지 않거나 남의 소유면 존재 자체를 숨긴다 (정보 노출 방지).
+    if log is None or log.user_id != user_id:
+        raise NotFoundError("체중 기록을 찾을 수 없습니다.")
+
+    log.weight_kg = Decimal(str(weight_kg))
+    _sync_profile_weight(db, log)
+
+    db.commit()
+    db.refresh(log)
+    return log
+
+
+def _sync_profile_weight(db: Session, log: WeightLog) -> None:
+    # 프로필의 weight_kg 는 최신값 캐시다. 가장 최근 측정으로 동기화한다.
+    profile = db.scalar(select(UserProfile).where(UserProfile.user_id == log.user_id))
+    if profile is not None:
+        latest_measured_at = db.scalar(
+            select(func.max(WeightLog.measured_at)).where(WeightLog.user_id == log.user_id)
+        )
+        if latest_measured_at is not None and log.measured_at >= latest_measured_at:
+            profile.weight_kg = log.weight_kg
 
 
 def list_weights(db: Session, user_id: int) -> list[WeightLog]:
