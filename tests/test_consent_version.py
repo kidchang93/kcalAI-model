@@ -164,5 +164,5 @@ def test_version_formats_differ_by_kind_and_that_is_intentional(db):
     올렸는지 확인한다. sensitive_health 를 올리면 기존 동의자는 재동의 전까지 403 이다.
     """
     assert consent_service.TERMS_VERSION == "1.5"
-    assert consent_service.PRIVACY_VERSION == "1.7"
+    assert consent_service.PRIVACY_VERSION == "1.8"
     assert consent_service.SENSITIVE_HEALTH_VERSION == "v1.2"

@@ -434,17 +434,41 @@ def create_weight(
 
 
 def update_weight(db: Session, user_id: int, weight_id: int, weight_kg: float) -> WeightLog:
+    log = _get_own_weight(db, user_id, weight_id)
+    log.weight_kg = Decimal(str(weight_kg))
+    _sync_profile_weight(db, log)
+
+    db.commit()
+    db.refresh(log)
+    return log
+
+
+def delete_weight(db: Session, user_id: int, weight_id: int) -> None:
+    log = _get_own_weight(db, user_id, weight_id)
+    deleted_measured_at = log.measured_at
+    db.delete(log)
+    db.flush()
+
+    # 가장 최근 기록을 지웠으면 프로필도 남은 최근 값으로 되돌린다. 남은 기록이 없으면 프로필은 그대로 둔다(not-null).
+    latest = db.scalar(
+        select(WeightLog)
+        .where(WeightLog.user_id == user_id)
+        .order_by(WeightLog.measured_at.desc(), WeightLog.id.desc())
+        .limit(1)
+    )
+    if latest is not None and latest.measured_at <= deleted_measured_at:
+        _sync_profile_weight(db, latest)
+
+    db.commit()
+
+
+def _get_own_weight(db: Session, user_id: int, weight_id: int) -> WeightLog:
     log = db.scalar(select(WeightLog).where(WeightLog.id == weight_id))
 
     # 존재하지 않거나 남의 소유면 존재 자체를 숨긴다 (정보 노출 방지).
     if log is None or log.user_id != user_id:
         raise NotFoundError("체중 기록을 찾을 수 없습니다.")
 
-    log.weight_kg = Decimal(str(weight_kg))
-    _sync_profile_weight(db, log)
-
-    db.commit()
-    db.refresh(log)
     return log
 
 

@@ -143,6 +143,7 @@
 | `DELETE` | `/api/meals/{id}` | soft delete (`deleted_at`) | **소유자 검증 필수** |
 | `POST` `GET` | `/api/weights` | 체중 기록·추이 | `weight_logs` |
 | `PUT` | `/api/weights/{id}` | 체중 값만 수정(`weight_kg`). `measured_at`은 유지하고, 가장 최근 기록이면 프로필 `weight_kg`도 맞춘다 (2026-12-23 추가) | **소유자 검증 필수** (아니면 404) |
+| `DELETE` | `/api/weights/{id}` | **물리 삭제**(204, 되돌릴 수 없음). 가장 최근 기록을 지우면 프로필 `weight_kg`를 남은 최근 값으로 맞추고, 남은 기록이 없으면 프로필은 그대로 둔다 (2026-12-26 추가) | **소유자 검증 필수** (아니면 404) |
 
 ### `PUT /api/meals/{id}` — 전체 교체 (2026-07-11 확정)
 

@@ -214,3 +214,12 @@ def list_weights(current_user: CurrentUser, db: DB):
 )
 def update_weight(weight_id: int, request: WeightUpdateRequest, current_user: CurrentUser, db: DB):
     return health_service.update_weight(db, current_user.id, weight_id, request.weight_kg)
+
+
+@router.delete(
+    "/weights/{weight_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={401: {"model": ErrorResponse}, 404: {"model": ErrorResponse}},
+)
+def delete_weight(weight_id: int, current_user: CurrentUser, db: DB):
+    health_service.delete_weight(db, current_user.id, weight_id)

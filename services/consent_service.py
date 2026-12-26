@@ -54,7 +54,9 @@ TERMS_VERSION = "1.5"
 # 2026-12-13 작성: privacy 1.6 → 1.7(접속 IP·접속 일시 자동 수집, 부정 이용 방지·보안 목적, 접속 기록 30일 — 보안 점검에서
 # uvicorn 접속 로그가 IP 를 남기는 것을 확인, 대표 결정: 방침을 고친다). 12-20 시행(12-13 업데이트 이력 공지). 약관은 1.5 그대로.
 # 1.6 을 보내는 이미 깔린 앱 빌드는 받는다(_ACCEPTED_PREVIOUS_VERSIONS). 재동의는 요구하지 않는다(가입 때만 검증).
-PRIVACY_VERSION = "1.7"
+# 2026-12-26 작성: privacy 1.7 → 1.8(체중 기록을 화면에서 고치고 지울 수 있다 — 정정·삭제 방법만, 범위는 그대로).
+# 2027-01-02 시행(12-26 업데이트 이력 공지). 1.7 을 보내는 이미 깔린 앱 빌드는 받는다. 재동의는 요구하지 않는다.
+PRIVACY_VERSION = "1.8"
 SENSITIVE_HEALTH_VERSION = "v1.2"
 GROUP_ACTIVITY_SHARE_VERSION = "v1.0"
 
@@ -88,7 +90,7 @@ _CURRENT_VERSIONS = {
 # `is_current` 는 여전히 False 다(낡은 것은 낡은 것이다).
 _ACCEPTED_PREVIOUS_VERSIONS = {
     TERMS: frozenset({"1.4"}),
-    PRIVACY: frozenset({"1.4", "1.5", "1.6"}),
+    PRIVACY: frozenset({"1.4", "1.5", "1.6", "1.7"}),
 }
 
 # 앱이 옛 문서를 보여주고 있을 때의 사용자 메시지. 앱을 최신으로 올리면 해소된다.
